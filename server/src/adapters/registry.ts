@@ -1020,9 +1020,14 @@ const piLocalAdapter: ServerAdapterModule = {
 
 const antigravityLocalAdapter: ServerAdapterModule = {
   type: antigravityType,
+  runtimeToolDelivery: "environment",
   execute: antigravityExecute,
   testEnvironment: antigravityTestEnvironment,
   models: antigravityModels,
+  supportsLocalAgentJwt: true,
+  supportsInstructionsBundle: true,
+  instructionsPathKey: "instructionsFilePath",
+  requiresMaterializedRuntimeSkills: false,
   agentConfigurationDoc: antigravityDoc,
 };
 

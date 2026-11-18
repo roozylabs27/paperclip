@@ -25,6 +25,7 @@ export function extractModelName(modelId: string): string {
  * externally installed ones, keep the dropdown's alphabetical order.
  */
 const CURATED_MODEL_ORDER_ADAPTERS: ReadonlySet<string> = new Set([
+  "antigravity_local",
   "claude_local",
   "codex_local",
   "paperclip_runner",
