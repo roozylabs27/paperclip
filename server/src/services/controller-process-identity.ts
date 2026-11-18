@@ -59,6 +59,60 @@ export const UNKNOWN_PROCESS_SPACE = "unknown";
  * A redeploy onto another host or namespace also never matches; such records
  * keep their original deadlines.
  */
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const WINDOWS_COMMAND_TIMEOUT_MS = 5_000;
+const WINDOWS_BOOT_EVENT_QUERY =
+  "/q:*[System[Provider[@Name='Microsoft-Windows-Kernel-General'] and EventID=12]]";
+const WINDOWS_LAST_BOOT_PS =
+  "(Get-CimInstance Win32_OperatingSystem -Property LastBootUpTime).LastBootUpTime.ToUniversalTime().ToString('o')";
+
+function normalizeIsoTimestamp(raw: string): string | null {
+  const ms = Date.parse(raw.trim());
+  return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
+}
+
+function readWindowsMachineGuid(): string | null {
+  const stdout = execFileSync(
+    "reg.exe",
+    ["query", "HKLM\\SOFTWARE\\Microsoft\\Cryptography", "/v", "MachineGuid", "/reg:64"],
+    { encoding: "utf8", timeout: WINDOWS_COMMAND_TIMEOUT_MS, maxBuffer: 8_192, windowsHide: true },
+  );
+  const match = stdout.match(
+    /\bMachineGuid\s+REG_SZ\s+([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b/i,
+  );
+  return match ? match[1].toLowerCase() : null;
+}
+
+function readWindowsBootTime(): string | null {
+  // Prefer Kernel-General EventID 12 (~125 ms) over WMI/CIM (~1.8 s). Normalize
+  // both to ISO-8601 ms so the fallback yields the exact same hash.
+  try {
+    const xml = execFileSync(
+      "wevtutil.exe",
+      ["qe", "System", WINDOWS_BOOT_EVENT_QUERY, "/c:1", "/rd:true", "/f:xml"],
+      { encoding: "utf8", timeout: WINDOWS_COMMAND_TIMEOUT_MS, maxBuffer: 16_384, windowsHide: true },
+    );
+    const match = xml.match(/<Data\s+Name=['"]StartTime['"]>([^<]+)<\/Data>/i);
+    const normalized = match ? normalizeIsoTimestamp(match[1]) : null;
+    if (normalized) return normalized;
+  } catch {
+    // Fall through to CIM when EventLog is unavailable (e.g. Windows containers).
+  }
+
+  for (const shell of ["powershell.exe", "pwsh.exe"]) {
+    try {
+      const stdout = execFileSync(shell, ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", WINDOWS_LAST_BOOT_PS], {
+        encoding: "utf8", timeout: WINDOWS_COMMAND_TIMEOUT_MS, maxBuffer: 4_096, windowsHide: true,
+      });
+      const normalized = normalizeIsoTimestamp(stdout);
+      if (normalized) return normalized;
+    } catch {
+      // Try next PowerShell host.
+    }
+  }
+  return null;
+}
+
 function processSpaceHash(): string {
   try {
     const parts = [hostname()];
@@ -71,8 +125,13 @@ function processSpaceHash(): string {
       const bootSession = execFileSync("/usr/sbin/sysctl", ["-n", "kern.bootsessionuuid"], {
         encoding: "utf8", timeout: 1_500, maxBuffer: 4_096, windowsHide: true,
       }).trim().toLowerCase();
-      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(bootSession)) return UNKNOWN_PROCESS_SPACE;
+      if (!UUID_RE.test(bootSession)) return UNKNOWN_PROCESS_SPACE;
       parts.push(bootSession);
+    } else if (process.platform === "win32") {
+      const machineGuid = readWindowsMachineGuid();
+      const bootTime = machineGuid ? readWindowsBootTime() : null;
+      if (!machineGuid || !bootTime) return UNKNOWN_PROCESS_SPACE;
+      parts.push(machineGuid, bootTime);
     } else {
       return UNKNOWN_PROCESS_SPACE;
     }

@@ -163,7 +163,7 @@ function runProcessCommand(command: string, args: string[]) {
       args,
       {
         encoding: "utf8",
-        timeout: 1_500,
+        timeout: process.platform === "win32" ? 4_000 : 1_500,
         windowsHide: true,
       },
       (error, stdout) => {
