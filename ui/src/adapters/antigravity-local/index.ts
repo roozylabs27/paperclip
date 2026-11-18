@@ -1,6 +1,7 @@
 import { type, label, models } from "@paperclipai/adapter-antigravity-local";
+import { buildAntigravityLocalConfig } from "@paperclipai/adapter-antigravity-local/ui";
 import type { UIAdapterModule } from "../types";
-import { SchemaConfigFields, buildSchemaAdapterConfig } from "../schema-config-fields";
+import { AntigravityLocalConfigFields } from "./config-fields";
 
 export const antigravityLocalUIAdapter: UIAdapterModule = {
   type,
@@ -12,6 +13,6 @@ export const antigravityLocalUIAdapter: UIAdapterModule = {
     const arr = [entry];
     return Object.assign(arr, entry);
   },
-  ConfigFields: SchemaConfigFields,
-  buildAdapterConfig: buildSchemaAdapterConfig,
+  ConfigFields: AntigravityLocalConfigFields,
+  buildAdapterConfig: buildAntigravityLocalConfig,
 } as unknown as UIAdapterModule;

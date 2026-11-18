@@ -85,5 +85,34 @@ describe("ui adapter registry", () => {
     expect(adapter.label).toBe("Google Antigravity CLI");
     expect(findUIAdapter("antigravity_local")).toBe(adapter);
     expect(listUIAdapters().some((a) => a.type === "antigravity_local")).toBe(true);
+    expect(adapter.buildAdapterConfig({
+      adapterType: "antigravity_local",
+      cwd: "",
+      instructionsFilePath: "/tmp/AGENTS.md",
+      promptTemplate: "",
+      model: "gemini-4-hydrogen-high",
+      thinkingEffort: "xhigh",
+      chrome: false,
+      dangerouslySkipPermissions: true,
+      search: false,
+      fastMode: false,
+      dangerouslyBypassSandbox: false,
+      command: "",
+      args: "",
+      extraArgs: "--foo, --bar",
+      envVars: "",
+      envBindings: {},
+      url: "",
+      bootstrapPrompt: "",
+      maxTurnsPerRun: 1000,
+      heartbeatEnabled: true,
+      intervalSec: 300,
+    })).toMatchObject({
+      model: "gemini-4-hydrogen-high",
+      effort: "xhigh",
+      instructionsFilePath: "/tmp/AGENTS.md",
+      dangerouslySkipPermissions: true,
+      extraArgs: ["--foo", "--bar"],
+    });
   });
 });
