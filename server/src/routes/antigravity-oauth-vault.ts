@@ -231,6 +231,32 @@ export function antigravityOAuthVaultRoutes(db: Db) {
     res.json({ cooldowns });
   });
 
+  router.get("/companies/:companyId/antigravity-vault/accounts", async (req, res) => {
+    assertBoard(req);
+    const companyId = req.params.companyId as string;
+    assertCompanyAccess(req, companyId);
+
+    const allSecrets = await secrets.list(companyId);
+    const vaultSecrets = allSecrets.filter(
+      (s) => s.name.startsWith("antigravity-oauth-") && s.status === "active",
+    );
+
+    const accounts = vaultSecrets.map((s) => {
+      const match = s.description?.match(/credential \(([^)]+)\)/);
+      const email = match && match[1]?.includes("@") ? match[1] : undefined;
+      const label = match ? match[1] : s.name;
+      return {
+        secretId: s.id,
+        secretName: s.name,
+        label,
+        email,
+        createdAt: s.createdAt,
+      };
+    });
+
+    res.json({ accounts });
+  });
+
   router.post("/companies/:companyId/antigravity-vault/cooldown/clear", async (req, res) => {
     assertBoard(req);
     const companyId = req.params.companyId as string;

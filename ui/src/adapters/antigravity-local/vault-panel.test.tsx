@@ -21,6 +21,7 @@ vi.mock("./vault-api", () => ({
     getStatus: vi.fn(),
     clearCooldown: vi.fn(),
     resolveEmail: vi.fn(),
+    getCompanyAccounts: vi.fn(),
   },
 }));
 
@@ -33,6 +34,7 @@ describe("AntigravityVaultPanel", () => {
     container = document.createElement("div");
     document.body.appendChild(container);
     vi.mocked(antigravityVaultApi.getStatus).mockResolvedValue({ cooldowns: [] });
+    vi.mocked(antigravityVaultApi.getCompanyAccounts).mockResolvedValue({ accounts: [] });
   });
 
   afterEach(async () => {
@@ -255,5 +257,58 @@ describe("AntigravityVaultPanel", () => {
     const updated = latestConfig.vaultAccounts as AntigravityVaultAccount[];
     expect(updated[0]!.email).toBe("roozy.real@gmail.com");
     expect(updated[0]!.label).toBe("roozy.real@gmail.com");
+  });
+
+  it("reuses an existing Google OAuth account from the company vault without re-authenticating", async () => {
+    vi.mocked(antigravityVaultApi.getCompanyAccounts).mockResolvedValue({
+      accounts: [
+        {
+          secretId: "sec-shared-99",
+          secretName: "antigravity-oauth-team-example-com",
+          label: "team@example.com",
+          email: "team@example.com",
+        },
+      ],
+    });
+
+    const { latestConfig, invalidateSpy, refetchSpy, Harness } = renderPanel({});
+    root = createRoot(container);
+    await act(async () => {
+      root!.render(<Harness />);
+    });
+
+    const toggleBtn = container.querySelector<HTMLButtonElement>('button[data-testid="toggle-company-vault-picker"]');
+    expect(toggleBtn).not.toBeNull();
+    expect(toggleBtn!.textContent).toContain("Use Account from Company Vault (1)");
+
+    await act(async () => {
+      toggleBtn!.click();
+    });
+
+    const bindBtn = container.querySelector<HTMLButtonElement>('button[data-testid="bind-company-account-sec-shared-99"]');
+    expect(bindBtn).not.toBeNull();
+
+    await act(async () => {
+      bindBtn!.click();
+    });
+
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: queryKeys.secrets.list("company-1") });
+    expect(refetchSpy).toHaveBeenCalledWith({ queryKey: queryKeys.secrets.list("company-1") });
+
+    const accounts = latestConfig.vaultAccounts as AntigravityVaultAccount[];
+    expect(accounts).toHaveLength(1);
+    expect(accounts[0]).toMatchObject({
+      email: "team@example.com",
+      secretId: "sec-shared-99",
+      priority: 1,
+      enabled: true,
+    });
+    expect(accounts[0]!.envKey).toMatch(/^ANTIGRAVITY_VAULT_/);
+    const envKey = accounts[0]!.envKey;
+    expect((latestConfig.env as any)[envKey]).toEqual({
+      type: "secret_ref",
+      secretId: "sec-shared-99",
+      version: "latest",
+    });
   });
 });

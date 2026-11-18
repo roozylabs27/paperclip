@@ -11,6 +11,7 @@ const mockLoginControllers = vi.hoisted(() => ({
 
 const mockSecrets = vi.hoisted(() => ({
   create: vi.fn(),
+  list: vi.fn(),
 }));
 
 const mockLogActivity = vi.hoisted(() => vi.fn(async () => undefined));
@@ -192,5 +193,47 @@ describe("antigravityOAuthVaultRoutes", () => {
     expect(res.status).toBe(200);
     expect(res.body.cooldowns).toHaveLength(1);
     expect(res.body.cooldowns[0].secretId).toBe("sec-a");
+  });
+
+  it("lists company vault accounts for reuse across agents", async () => {
+    mockSecrets.list.mockResolvedValue([
+      {
+        id: "sec-1",
+        name: "antigravity-oauth-roozy-example-com",
+        description: "Antigravity Google OAuth credential (roozy@example.com)",
+        status: "active",
+        createdAt: new Date().toISOString(),
+      },
+      {
+        id: "sec-other-secret",
+        name: "some-regular-secret",
+        description: "Not an antigravity oauth secret",
+        status: "active",
+      },
+      {
+        id: "sec-archived",
+        name: "antigravity-oauth-old-account",
+        description: "Antigravity Google OAuth credential (old@example.com)",
+        status: "archived",
+      },
+    ]);
+
+    const app = createTestApp({
+      type: "board",
+      userId: "user-1",
+      companyIds: ["c1"],
+      source: "session",
+      isInstanceAdmin: false,
+    });
+
+    const res = await request(app).get("/api/companies/c1/antigravity-vault/accounts");
+    expect(res.status).toBe(200);
+    expect(res.body.accounts).toHaveLength(1);
+    expect(res.body.accounts[0]).toMatchObject({
+      secretId: "sec-1",
+      secretName: "antigravity-oauth-roozy-example-com",
+      label: "roozy@example.com",
+      email: "roozy@example.com",
+    });
   });
 });

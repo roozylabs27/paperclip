@@ -8,6 +8,14 @@ export interface AntigravityVaultCooldownItem {
   reason: string;
 }
 
+export interface AntigravityCompanyVaultAccountItem {
+  secretId: string;
+  secretName: string;
+  label: string;
+  email?: string;
+  createdAt?: string;
+}
+
 export const antigravityVaultApi = {
   startLogin: (companyId: string, body: { label?: string; command?: string } = {}) =>
     api.post<AntigravityLoginAttemptView>(
@@ -45,5 +53,9 @@ export const antigravityVaultApi = {
     api.post<{ email: string | null }>(
       `/companies/${encodeURIComponent(companyId)}/antigravity-vault/resolve-email`,
       { secretId },
+    ),
+  getCompanyAccounts: (companyId: string) =>
+    api.get<{ accounts: AntigravityCompanyVaultAccountItem[] }>(
+      `/companies/${encodeURIComponent(companyId)}/antigravity-vault/accounts`,
     ),
 };

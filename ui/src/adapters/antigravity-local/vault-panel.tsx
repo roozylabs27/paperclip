@@ -9,6 +9,7 @@ import { queryKeys } from "@/lib/queryKeys";
 import { Field } from "../../components/agent-config-primitives";
 import {
   antigravityVaultApi,
+  type AntigravityCompanyVaultAccountItem,
   type AntigravityVaultCooldownItem,
 } from "./vault-api";
 
@@ -67,6 +68,16 @@ function createAccountId(): string {
   return `agy-acc-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
+function buildVaultEnvKey(emailOrLabel: string): string {
+  const token = emailOrLabel
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 24);
+  const suffix = Math.random().toString(36).slice(2, 8).toUpperCase();
+  return `ANTIGRAVITY_VAULT_${token || "ACCT"}_${suffix}`;
+}
+
 function formatAccountHeading(acc: AntigravityVaultAccount): string {
   if (acc.email && acc.label && acc.label !== acc.email && !acc.label.startsWith("antigravity-oauth-")) {
     return `${acc.label} (${acc.email})`;
@@ -103,6 +114,8 @@ export function AntigravityVaultPanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cooldowns, setCooldowns] = useState<AntigravityVaultCooldownItem[]>([]);
+  const [companyVaultAccounts, setCompanyVaultAccounts] = useState<AntigravityCompanyVaultAccountItem[]>([]);
+  const [showExistingPicker, setShowExistingPicker] = useState(false);
 
   const refreshCooldowns = useCallback(async () => {
     if (!companyId || isCreate) return;
@@ -114,9 +127,33 @@ export function AntigravityVaultPanel({
     }
   }, [companyId, isCreate]);
 
+  const refreshCompanyAccounts = useCallback(async () => {
+    if (!companyId || isCreate) return;
+    try {
+      const res = await antigravityVaultApi.getCompanyAccounts(companyId);
+      setCompanyVaultAccounts(res.accounts ?? []);
+    } catch {
+      // Non-blocking fetch
+    }
+  }, [companyId, isCreate]);
+
   useEffect(() => {
     void refreshCooldowns();
   }, [refreshCooldowns]);
+
+  useEffect(() => {
+    void refreshCompanyAccounts();
+  }, [refreshCompanyAccounts]);
+
+  const boundSecretIds = useMemo(
+    () => new Set(effectiveAccounts.map((a) => a.secretId)),
+    [effectiveAccounts],
+  );
+
+  const unaddedCompanyAccounts = useMemo(
+    () => companyVaultAccounts.filter((a) => !boundSecretIds.has(a.secretId)),
+    [companyVaultAccounts, boundSecretIds],
+  );
 
   useEffect(() => {
     if (!companyId || !loginAttempt || loginAttempt.status !== "starting") return;
@@ -203,6 +240,7 @@ export function AntigravityVaultPanel({
           },
         };
         commitVaultUpdate(nextAccounts, nextEnv);
+        void refreshCompanyAccounts();
         setLoginAttempt(null);
         setAccountLabelInput("");
         setCodeInput("");
@@ -213,6 +251,40 @@ export function AntigravityVaultPanel({
       setError(err instanceof Error ? err.message : "Failed to complete Google OAuth sign-in.");
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleAddExisting = async (acc: AntigravityCompanyVaultAccountItem) => {
+    if (!companyId) return;
+    setError(null);
+    try {
+      await queryClient.invalidateQueries({ queryKey: queryKeys.secrets.list(companyId) });
+      await queryClient.refetchQueries({ queryKey: queryKeys.secrets.list(companyId) });
+      const envKey = buildVaultEnvKey(acc.email || acc.label);
+      const nextAccounts: AntigravityVaultAccount[] = [
+        ...effectiveAccounts,
+        {
+          id: createAccountId(),
+          label: acc.label || acc.email || acc.secretName,
+          ...(acc.email ? { email: acc.email } : {}),
+          envKey,
+          secretId: acc.secretId,
+          priority: effectiveAccounts.length + 1,
+          enabled: true,
+        },
+      ];
+      const nextEnv: Record<string, unknown> = {
+        ...effectiveEnv,
+        [envKey]: {
+          type: "secret_ref",
+          secretId: acc.secretId,
+          version: "latest",
+        },
+      };
+      commitVaultUpdate(nextAccounts, nextEnv);
+      setShowExistingPicker(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to bind existing account.");
     }
   };
 
@@ -585,7 +657,7 @@ export function AntigravityVaultPanel({
         )}
 
         {!loginAttempt && (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               type="button"
               variant="outline"
@@ -595,6 +667,65 @@ export function AntigravityVaultPanel({
             >
               {busy ? "Starting..." : "+ Add Google OAuth Account"}
             </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={busy || isCreate || !companyId}
+              data-testid="toggle-company-vault-picker"
+              onClick={() => setShowExistingPicker((prev) => !prev)}
+            >
+              {showExistingPicker
+                ? "Hide Company Accounts"
+                : `Use Account from Company Vault${unaddedCompanyAccounts.length > 0 ? ` (${unaddedCompanyAccounts.length})` : ""}`}
+            </Button>
+          </div>
+        )}
+
+        {showExistingPicker && !loginAttempt && (
+          <div
+            className="space-y-2 rounded-md border border-border bg-card p-3"
+            data-testid="company-vault-picker-panel"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-foreground">
+                Reuse Account from Company Vault
+              </span>
+              <span className="text-xs text-muted-foreground">
+                Organization encrypted pool
+              </span>
+            </div>
+            {unaddedCompanyAccounts.length === 0 ? (
+              <div className="text-xs text-muted-foreground py-1">
+                {companyVaultAccounts.length === 0
+                  ? "No Google OAuth accounts found in this company yet. Connect a new account using '+ Add Google OAuth Account'."
+                  : "All existing company accounts are already bound to this agent."}
+              </div>
+            ) : (
+              <div className="space-y-1.5">
+                {unaddedCompanyAccounts.map((acc) => (
+                  <div
+                    key={acc.secretId}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded border border-border/70 bg-background/50 px-2.5 py-1.5 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <span className="font-medium text-foreground">{acc.email || acc.label}</span>
+                      <span className="ml-2 font-mono text-[11px] text-muted-foreground">({acc.secretName})</span>
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-7 text-xs"
+                      data-testid={`bind-company-account-${acc.secretId}`}
+                      onClick={() => handleAddExisting(acc)}
+                    >
+                      Add to Agent
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </div>
