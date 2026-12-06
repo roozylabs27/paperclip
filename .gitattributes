@@ -1,1 +1,4 @@
 patches/*.patch whitespace=-space-before-tab
+# The Grok launcher ships verbatim and its SHA-256 is the ACPX commandDigest,
+# so it must keep LF line endings on every checkout (core.autocrlf included).
+packages/paperclip-runner/src/providers/*/launcher.cjs text eol=lf
