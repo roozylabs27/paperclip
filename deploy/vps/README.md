@@ -16,6 +16,11 @@ Pull requests into `roozy-main` run `.github/workflows/roozy-pr-check.yml` inste
 check, the ACPX profile check and checks on the deploy scripts and `compose.yaml`, then builds the same image
 without pushing it. It does not run the upstream CI suite.
 
+The upstream workflows that also trigger on pull requests are disabled in this fork's Actions settings, because they
+call `paperclipai/paperclip/.github/workflows/pr-trusted.yml@master` and fail against the fork's Dockerfile:
+`pr.yml`, `docker-runner-check.yml`, `runner-windows.yml` and `commitperclip-review.yml`. The files stay in the
+repository so upstream merges do not conflict.
+
 ## One-time setup
 
 On the VPS, as `roozylabs`:
