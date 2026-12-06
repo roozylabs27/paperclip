@@ -12,6 +12,13 @@ health_url=http://127.0.0.1:3100/api/health
 health_wait_seconds=300
 
 [ -f "$env_file" ] || { echo "missing $env_file (see deploy/vps/README.md)" >&2; exit 1; }
+# The container reaches the database by name on ohh-internal, not through the host loopback.
+if ! grep -q '^DATABASE_URL=.*@ohh-paperclip-db:5432/' "$env_file"; then
+  echo "DATABASE_URL in $env_file must use the host ohh-paperclip-db:5432 (see deploy/vps/README.md)" >&2
+  exit 1
+fi
+docker network inspect proxy_net >/dev/null 2>&1 \
+  || { echo "network proxy_net (shared Caddy gateway) is missing" >&2; exit 1; }
 
 read -r registry_user
 read -r registry_token
@@ -31,6 +38,10 @@ fi
 
 export PAPERCLIP_IMAGE="$image" HOST_HOME="$HOME" HOST_UID="$(id -u)" HOST_GID="$(id -g)"
 mkdir -p "$HOME/.claude" /opt/ohh-i-see/skills
+docker network inspect ohh-internal >/dev/null 2>&1 || docker network create ohh-internal >/dev/null
+if [ -z "$(docker network inspect ohh-internal --format '{{range .Containers}}{{.Name}} {{end}}' | grep -w ohh-paperclip-db || true)" ]; then
+  docker network connect ohh-internal ohh-paperclip-db
+fi
 docker compose -f "$compose_file" up -d
 
 for ((waited = 0; waited < health_wait_seconds; waited += 5)); do
