@@ -1,8 +1,8 @@
 # Paperclip on the RoozyLabs VPS, started by deploy/vps/deploy.sh (see deploy/vps/README.md).
 #
-# Networks: proxy_net belongs to the shared Caddy gateway, which serves https://space.roozylabs.com behind Cloudflare
-# Access. ohh-internal holds the database (ohh-paperclip-db) and the production worker, which call
-# http://ohh-paperclip:3100. The only published port is 127.0.0.1:3100, for the deploy health check and SSH tunnels.
+# Networks: proxy_net belongs to the shared Caddy gateway, which serves the board domain behind Cloudflare Access.
+# ohh-internal holds the database (ohh-paperclip-db) and the production worker, which call http://ohh-paperclip:3100.
+# The only published port is 127.0.0.1:3100, for the deploy health check and SSH tunnels.
 # The instance data, the videos folder and the worker are mounted at the same paths they have on the host, because the
 # database stores absolute paths to them.
 name: ohh-paperclip
@@ -20,8 +20,8 @@ services:
     # Same backstop and shutdown window as docker/docker-compose.yml.
     pids_limit: 2048
     stop_grace_period: 90s
-    # DATABASE_URL (host ohh-paperclip-db:5432), PAPERCLIP_AGENT_JWT_SECRET, HEARTBEAT_SCHEDULER_ENABLED and
-    # PAPERCLIP_AUTH_DISABLE_SIGN_UP live here, outside git.
+    # DATABASE_URL (host ohh-paperclip-db:5432), PAPERCLIP_PUBLIC_URL (the board domain), PAPERCLIP_AGENT_JWT_SECRET,
+    # HEARTBEAT_SCHEDULER_ENABLED and PAPERCLIP_AUTH_DISABLE_SIGN_UP live here, outside git.
     env_file: /opt/ohh-i-see/paperclip.env
     environment:
       # Reachable on the container networks only; Docker publishes the port on the host loopback.
@@ -29,7 +29,6 @@ services:
       PORT: "3100"
       PAPERCLIP_DEPLOYMENT_MODE: authenticated
       PAPERCLIP_DEPLOYMENT_EXPOSURE: public
-      PAPERCLIP_PUBLIC_URL: https://space.roozylabs.com
       HOME: ${HOST_HOME:?set by deploy.sh}
       PAPERCLIP_HOME: ${HOST_HOME}/.paperclip
       PAPERCLIP_CONFIG: ${HOST_HOME}/.paperclip/instances/default/config.json

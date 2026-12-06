@@ -12,11 +12,11 @@ A push to `roozy-main` runs `.github/workflows/deploy-vps.yml`:
 
 ## Network and access
 
-- The board is at `https://space.roozylabs.com`. Cloudflare Access stands in front of it, then the shared Caddy
+- The board domain is kept out of this repository. Cloudflare Access stands in front of it, then the shared Caddy
   gateway (`caddy_gateway` on the `proxy_net` network) proxies to `ohh-paperclip:3100`.
 - Paperclip runs in `authenticated` mode with `public` exposure: every board user signs in, and
-  `PAPERCLIP_PUBLIC_URL` is the domain above. In this mode local stdio MCP connections are refused unless
-  `PAPERCLIP_TRUSTED_MCP_RUNTIME_HOST` is set.
+  `PAPERCLIP_PUBLIC_URL` (set in the env file) is the board domain. In this mode local stdio MCP connections are
+  refused unless `PAPERCLIP_TRUSTED_MCP_RUNTIME_HOST` is set.
 - `ohh-internal` holds the database (`ohh-paperclip-db`) and the production worker, which calls
   `http://ohh-paperclip:3100`. `deploy.sh` creates the network and connects the database to it.
 - Docker publishes port 3100 on `127.0.0.1` only, for the health check and SSH tunnels.
@@ -40,11 +40,11 @@ On the VPS, as `roozylabs`:
 
 - `/opt/ohh-i-see/paperclip` is a clone of this repository that `git fetch` can update (read-only deploy key).
 - `/opt/ohh-i-see/paperclip.env`, mode 600, holds `DATABASE_URL` with the host `ohh-paperclip-db:5432` (`deploy.sh`
-  refuses any other host) and `PAPERCLIP_AGENT_JWT_SECRET`, which also signs board sessions. During the trial it
-  sets `HEARTBEAT_SCHEDULER_ENABLED=false`. After the first board user has claimed the board, add
-  `PAPERCLIP_AUTH_DISABLE_SIGN_UP=true`. The deployment mode and public URL come from `compose.yaml`.
+  refuses any other host), `PAPERCLIP_PUBLIC_URL` with the board domain, and `PAPERCLIP_AGENT_JWT_SECRET`, which also
+  signs board sessions. During the trial it sets `HEARTBEAT_SCHEDULER_ENABLED=false`. After the first board user has
+  claimed the board, add `PAPERCLIP_AUTH_DISABLE_SIGN_UP=true`. The deployment mode comes from `compose.yaml`.
 - The `proxy_net` network of the shared Caddy gateway, with a site block for the domain:
-  `space.roozylabs.com { reverse_proxy ohh-paperclip:3100 }`.
+  `<board domain> { reverse_proxy ohh-paperclip:3100 }`.
 - A copy of `ssh-deploy-gate.sh` at `/opt/ohh-i-see/deploy/ssh-deploy-gate.sh`, outside the clone, so a deploy cannot
   change its own gate.
 - The public half of the deploy key in `~/.ssh/authorized_keys`, behind the gate:

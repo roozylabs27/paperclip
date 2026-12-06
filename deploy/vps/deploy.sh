@@ -17,6 +17,8 @@ if ! grep -q '^DATABASE_URL=.*@ohh-paperclip-db:5432/' "$env_file"; then
   echo "DATABASE_URL in $env_file must use the host ohh-paperclip-db:5432 (see deploy/vps/README.md)" >&2
   exit 1
 fi
+grep -q '^PAPERCLIP_PUBLIC_URL=https://' "$env_file" \
+  || { echo "PAPERCLIP_PUBLIC_URL=https://<board domain> is missing in $env_file" >&2; exit 1; }
 docker network inspect proxy_net >/dev/null 2>&1 \
   || { echo "network proxy_net (shared Caddy gateway) is missing" >&2; exit 1; }
 
@@ -39,9 +41,11 @@ fi
 export PAPERCLIP_IMAGE="$image" HOST_HOME="$HOME" HOST_UID="$(id -u)" HOST_GID="$(id -g)"
 mkdir -p "$HOME/.claude" /opt/ohh-i-see/skills
 docker network inspect ohh-internal >/dev/null 2>&1 || docker network create ohh-internal >/dev/null
-if [ -z "$(docker network inspect ohh-internal --format '{{range .Containers}}{{.Name}} {{end}}' | grep -w ohh-paperclip-db || true)" ]; then
-  docker network connect ohh-internal ohh-paperclip-db
-fi
+internal_members=$(docker network inspect ohh-internal --format '{{range .Containers}}{{.Name}} {{end}}')
+case " $internal_members " in
+  *" ohh-paperclip-db "*) ;;
+  *) docker network connect ohh-internal ohh-paperclip-db ;;
+esac
 docker compose -f "$compose_file" up -d
 
 for ((waited = 0; waited < health_wait_seconds; waited += 5)); do
