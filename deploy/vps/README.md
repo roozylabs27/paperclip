@@ -12,6 +12,10 @@ A push to `roozy-main` runs `.github/workflows/deploy-vps.yml`:
 
 The repository is public, so the workflow never runs on a self-hosted runner and pull requests never trigger it.
 
+Pull requests into `roozy-main` run `.github/workflows/roozy-pr-check.yml` instead. It runs the Dockerfile deps-stage
+check, the ACPX profile check and checks on the deploy scripts and `compose.yaml`, then builds the same image
+without pushing it. It does not run the upstream CI suite.
+
 ## One-time setup
 
 On the VPS, as `roozylabs`:
