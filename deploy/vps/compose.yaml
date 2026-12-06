@@ -1,0 +1,34 @@
+# Paperclip on the RoozyLabs VPS, started by deploy/vps/deploy.sh (see deploy/vps/README.md).
+#
+# Host networking: PostgreSQL (ohh-paperclip-db) and OpenClaw listen on the host loopback, and Paperclip itself must
+# stay on 127.0.0.1:3100, closed to the internet. The instance data, the videos folder and the worker are mounted at
+# the same paths they have on the host, because the database stores absolute paths to them.
+name: ohh-paperclip
+
+services:
+  paperclip:
+    image: ${PAPERCLIP_IMAGE:?set by deploy.sh}
+    container_name: ohh-paperclip
+    restart: unless-stopped
+    network_mode: host
+    # Same backstop and shutdown window as docker/docker-compose.yml.
+    pids_limit: 2048
+    stop_grace_period: 90s
+    # DATABASE_URL, PAPERCLIP_DEPLOYMENT_MODE and HEARTBEAT_SCHEDULER_ENABLED live here, outside git.
+    env_file: /opt/ohh-i-see/paperclip.env
+    environment:
+      HOST: 127.0.0.1
+      PORT: "3100"
+      HOME: ${HOST_HOME:?set by deploy.sh}
+      PAPERCLIP_HOME: ${HOST_HOME}/.paperclip
+      PAPERCLIP_CONFIG: ${HOST_HOME}/.paperclip/instances/default/config.json
+      USER_UID: ${HOST_UID:?set by deploy.sh}
+      USER_GID: ${HOST_GID:?set by deploy.sh}
+    volumes:
+      - ${HOST_HOME}/.paperclip:${HOST_HOME}/.paperclip
+      - ${HOST_HOME}/.claude:${HOST_HOME}/.claude
+      - /opt/ohh-i-see/videos:/opt/ohh-i-see/videos
+      - /opt/ohh-i-see/skills:/opt/ohh-i-see/skills:ro
+      - /opt/ohh-i-see/production-worker:/opt/ohh-i-see/production-worker:ro
+      # Company skills point at /opt/ohh-i-see/paperclip/skills and server/src/onboarding-assets.
+      - /opt/ohh-i-see/paperclip:/opt/ohh-i-see/paperclip:ro

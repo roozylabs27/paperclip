@@ -1,0 +1,97 @@
+name: Deploy to VPS
+
+# Builds the production image on a GitHub runner, pushes it to GHCR, then deploys it to the RoozyLabs VPS over SSH.
+# The repository is a public fork, so nothing here runs on a self-hosted runner: a pull request from a fork could
+# otherwise run code on the VPS. Pull requests never trigger this workflow.
+#
+# Secrets (Settings -> Secrets and variables -> Actions):
+#   VPS_HOST          address of the VPS
+#   VPS_USER          SSH user
+#   VPS_SSH_KEY       private key whose public half sits in the VPS authorized_keys behind the deploy gate
+#   VPS_KNOWN_HOSTS   output of `ssh-keyscan -t ed25519,ecdsa <host>`, checked against the host key you trust
+on:
+  push:
+    branches:
+      - roozy-main
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: deploy-vps
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'roozylabs27/paperclip'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+
+      # The image build compiles the Rust runner, the TypeScript packages and the UI; the default runner disk
+      # runs short without this.
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          docker system prune -af || true
+          df -h /
+
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.repository_owner }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build and push
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: production
+          platforms: linux/amd64
+          build-args: |
+            PAPERCLIP_BUILD_COMMIT=${{ github.sha }}
+          tags: |
+            ghcr.io/${{ github.repository }}:${{ github.sha }}
+            ghcr.io/${{ github.repository }}:roozy-main
+          push: true
+          cache-from: type=registry,ref=ghcr.io/${{ github.repository }}:buildcache-vps
+          cache-to: type=registry,ref=ghcr.io/${{ github.repository }}:buildcache-vps,mode=max
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Set up SSH
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      # The VPS key is locked to a forced command (deploy/vps/ssh-deploy-gate.sh) that accepts only
+      # "deploy-paperclip <commit>" and reads a registry token from stdin. The token is this job's GITHUB_TOKEN,
+      # valid for packages:read until the job ends.
+      - name: Deploy
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s\n%s\n' "${{ github.repository_owner }}" "$GHCR_TOKEN" | ssh -i ~/.ssh/deploy_key \
+            -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            "$VPS_USER@$VPS_HOST" "deploy-paperclip ${{ github.sha }}"
