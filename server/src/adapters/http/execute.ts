@@ -36,7 +36,7 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
       },
       body: JSON.stringify(body),
       ...(timer ? { signal: controller.signal } : {}),
-    });
+    }, timeoutMs > 0 ? { responseTimeoutMs: timeoutMs } : {});
 
     if (!res.ok) {
       throw new Error(`HTTP invoke failed with status ${res.status}`);
