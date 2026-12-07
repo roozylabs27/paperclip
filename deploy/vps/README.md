@@ -61,8 +61,9 @@ In the repository settings (Secrets and variables, then Actions), four secrets:
 
 ## Limits
 
-- The container runs the image's Claude CLI with `~/.claude` mounted from the host. Agents that use it need a
-  Claude login on the VPS first.
+- The container runs the image's Claude CLI with `~/.claude` and `~/.claude.json` mounted from the host. Agents that
+  use it need a Claude login on the VPS first, and `~/.claude.json` must exist before the container starts, or Docker
+  creates a directory in its place.
 - Port 3100 must be free or held by `ohh-paperclip`. `deploy.sh` stops if another server answers there.
 - The first start in `authenticated` mode prints a one-time `/board-claim/<token>?code=<code>` URL in the container
   log. Sign up on the domain, then open that URL to become the board admin.
