@@ -38,6 +38,8 @@ services:
     volumes:
       - ${HOST_HOME}/.paperclip:${HOST_HOME}/.paperclip
       - ${HOST_HOME}/.claude:${HOST_HOME}/.claude
+      # Claude Code keeps its account state here, outside ~/.claude; without it claude_local agents fail "Not logged in".
+      - ${HOST_HOME}/.claude.json:${HOST_HOME}/.claude.json
       - /opt/ohh-i-see/videos:/opt/ohh-i-see/videos
       - /opt/ohh-i-see/skills:/opt/ohh-i-see/skills:ro
       - /opt/ohh-i-see/production-worker:/opt/ohh-i-see/production-worker:ro
