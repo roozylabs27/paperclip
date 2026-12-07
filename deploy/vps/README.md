@@ -64,6 +64,8 @@ In the repository settings (Secrets and variables, then Actions), four secrets:
 - The container runs the image's Claude CLI with the host `~/.claude` and `~/.claude.json` mounted at `/paperclip`,
   the home the server process gets from gosu. Agents that use it need a Claude login on the VPS first, and
   `~/.claude.json` must exist before the container starts, or Docker creates a directory in its place.
+- Agents and their connected-tool MCP gateway reach the API at `PAPERCLIP_API_URL` (`http://127.0.0.1:3100`, inside
+  the container). Cloudflare Access sits in front of the public URL, so it cannot serve server-to-server calls.
 - Port 3100 must be free or held by `ohh-paperclip`. `deploy.sh` stops if another server answers there.
 - The first start in `authenticated` mode prints a one-time `/board-claim/<token>?code=<code>` URL in the container
   log. Sign up on the domain, then open that URL to become the board admin.
