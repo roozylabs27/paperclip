@@ -30,6 +30,9 @@ services:
       PAPERCLIP_DEPLOYMENT_MODE: authenticated
       PAPERCLIP_DEPLOYMENT_EXPOSURE: public
       PAPERCLIP_PUBLIC_URL: https://space.roozylabs.com
+      # The API URL agents and their runtime MCP gateway use from inside this container. Without it the server derives
+      # it from the public URL, which Cloudflare Access answers with a login redirect, so connected tools never load.
+      PAPERCLIP_API_URL: http://127.0.0.1:3100
       HOME: ${HOST_HOME:?set by deploy.sh}
       PAPERCLIP_HOME: ${HOST_HOME}/.paperclip
       PAPERCLIP_CONFIG: ${HOST_HOME}/.paperclip/instances/default/config.json
