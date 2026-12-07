@@ -342,3 +342,18 @@ COPY --chown=node:node --from=cloud-plugins /app/packages/plugins/sandbox-provid
 # both a CommonJS `require.resolve` and an ECMAScript `import` — an entry
 # on `NODE_PATH` would satisfy only the first and silently fail the second.
 COPY --chown=node:node --from=cloud-server-deps /app/.cloud-server-deps/node_modules /app/server/node_modules
+
+# RoozyLabs VPS image ("Ohh, I See"): production plus the tools the Scene Builder agent runs inside this container to
+# check a three.js video scene (the same set as the render worker's image): Chromium draws frames for
+# capture.mjs check/lint/sheet, ffmpeg tiles contact sheets, and a Python venv with edge-tts (draft voice), numpy and
+# scipy (timing and mouth data). Agents run as the node user, where Chrome's sandbox cannot start inside a container,
+# so CHROME_NO_SANDBOX tells capture.mjs to pass --no-sandbox.
+FROM production AS vps
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends chromium ffmpeg python3-venv \
+  && rm -rf /var/lib/apt/lists/* \
+  && python3 -m venv /opt/py \
+  && /opt/py/bin/pip install --no-cache-dir numpy scipy edge-tts
+ENV PYTHON=/opt/py/bin/python \
+  CHROME=/usr/bin/chromium \
+  CHROME_NO_SANDBOX=1

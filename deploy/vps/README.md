@@ -2,7 +2,7 @@
 
 A push to `roozy-main` runs `.github/workflows/deploy-vps.yml`:
 
-1. A GitHub runner builds the `production` stage of the `Dockerfile` and pushes
+1. A GitHub runner builds the `vps` stage (`production` plus the video tools for the Scene Builder agent) of the `Dockerfile` and pushes
    `ghcr.io/roozylabs27/paperclip:<commit>` and `:roozy-main`.
 2. A second job connects to the VPS over SSH with a key that can run one command only:
    `ssh-deploy-gate.sh` checks that the commit is on `origin/roozy-main`, checks it out in
