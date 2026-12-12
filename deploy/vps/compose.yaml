@@ -12,6 +12,12 @@ services:
     image: ${PAPERCLIP_IMAGE:?set by deploy.sh}
     container_name: ohh-paperclip
     restart: unless-stopped
+    # Board decision, 12 Dec 2026: Docker keeps json logs without a limit, and dockerd had grown to 2 GB.
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
     networks:
       - proxy_net
       - ohh-internal
